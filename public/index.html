@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>个人收入调度中心</title>
+    <!-- 引入 Tailwind CSS 引擎 -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- 引入 Chart.js 图表库 -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    
+    <style>
+        /* 核心视觉：背景渐变与毛玻璃质感卡片 */
+        body { 
+            background: linear-gradient(135deg, #fdfbfb 0%, #ebedee 100%); 
+            min-height: 100vh; 
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+        }
+        .glass-card {
+            background: rgba(255, 255, 255, 0.65);
+            backdrop-filter: blur(20px);
+            -webkit-backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.5);
+            box-shadow: 0 8px 32px 0 rgba(31, 38, 135, 0.05);
+            border-radius: 1.5rem;
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+        }
+        .glass-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 12px 40px 0 rgba(31, 38, 135, 0.08);
+        }
+        /* 自定义滚动条 */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 3px; }
+    </style>
+</head>
+<body class="p-6 md:p-10 text-gray-800">
+    <div class="max-w-6xl mx-auto space-y-8">
+        
+        <!-- 头部导航 -->
+        <header class="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
+            <div>
+                <h1 class="text-3xl font-bold tracking-tight text-gray-900">Income Hub 💸</h1>
+                <p class="text-gray-500 mt-1 text-sm">T+9 延迟结算自动化调度中心</p>
+            </div>
+            <div class="flex gap-3">
+                <button onclick="document.getElementById('addExpenseModal').classList.remove('hidden')" class="bg-rose-50 text-rose-600 px-6 py-2.5 rounded-full hover:bg-rose-100 transition shadow-sm text-sm font-medium border border-rose-200">
+                    - 记一笔支出
+                </button>
+                <button onclick="document.getElementById('addIncomeModal').classList.remove('hidden')" class="bg-black/90 text-white px-6 py-2.5 rounded-full hover:bg-black transition shadow-lg text-sm font-medium">
+                    + 录入新收入
+                </button>
+            </div>
+        </header>
+
+        <!-- 数据总览卡片 (四大金刚) -->
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-6">
+            <div class="glass-card p-6">
+                <div class="text-sm text-gray-500 mb-2 font-medium">💰 累计总收入</div>
+                <h2 class="text-3xl font-bold text-gray-800">¥ <span id="val-total">0.00</span></h2>
+            </div>
+
+            <div class="glass-card p-6 border-l-4 border-rose-400">
+                <div class="text-sm text-gray-500 mb-2 font-medium">🛒 累计总支出</div>
+                <h2 class="text-3xl font-bold text-rose-600">¥ <span id="val-expense">0.00</span></h2>
+            </div>
+
+            <div class="glass-card p-6 border-l-4 border-amber-400">
+                <div class="text-sm text-gray-500 mb-2 font-medium">⏳ 冻结中 (未满9天)</div>
+                <h2 class="text-3xl font-bold text-amber-600">¥ <span id="val-locked">0.00</span></h2>
+            </div>
+            <div class="glass-card p-6 border-l-4 border-emerald-400 relative overflow-hidden">
+                <div class="absolute -right-4 -top-4 text-emerald-100 opacity-50 text-7xl">✨</div>
+                <div class="text-sm text-gray-500 mb-2 font-medium relative z-10">✨ 随时可提现池</div>
+                <h2 class="text-3xl font-bold text-emerald-600 relative z-10">¥ <span id="val-available">0.00</span></h2>
+            </div>
+            <div class="glass-card p-6">
+                <div class="text-sm text-gray-500 mb-2 font-medium">💸 已提现落袋</div>
+                <h2 class="text-3xl font-bold text-gray-400">¥ <span id="val-withdrawn">0.00</span></h2>
+            </div>
+        </div>
+
+        <!-- 中部：图表与提现操作 -->
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <!-- 左侧大卡片：可视化图表 -->
+            <div class="glass-card p-6 lg:col-span-2">
+                <h3 class="text-lg font-semibold mb-4 text-gray-800">未来9天资金解锁雷达视图</h3>
+                <div class="relative h-64 w-full">
+                    <canvas id="unlockChart"></canvas>
+                </div>
+            </div>
+
+            <!-- 右侧操作卡片：一键提现 -->
+            <div class="glass-card p-6 flex flex-col justify-center bg-gradient-to-br from-white/60 to-white/30">
+                <h3 class="text-lg font-semibold mb-4 text-gray-800">资金调度</h3>
+                <div class="bg-gray-50/50 rounded-xl p-4 mb-6 border border-gray-100">
+                    <p class="text-xs text-gray-500 mb-1">当前最高可提取金额</p>
+                    <p class="text-xl font-bold text-emerald-600">¥ <span id="form-max-available">0.00</span></p>
+                </div>
+                <div class="space-y-4">
+                    <div>
+                        <label class="text-sm text-gray-500 font-medium ml-1">本次提取金额</label>
+                        <input type="number" id="input-withdraw" placeholder="输入金额..." 
+                            class="w-full mt-2 p-3.5 rounded-xl bg-white border border-gray-200 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 focus:border-emerald-500 transition shadow-sm font-mono">
+                    </div>
+                    <button onclick="handleWithdraw()" class="w-full bg-emerald-600 text-white font-medium py-3.5 rounded-xl hover:bg-emerald-700 transition shadow-md shadow-emerald-600/20">
+                        🚀 确认提现
+                    </button>
+                    <p class="text-xs text-gray-400 text-center mt-2">系统将自动按时间先后扣除可提现额度</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- 底部：详细的时间轴 -->
+        <div class="glass-card p-6">
+            <h3 class="text-lg font-semibold mb-6 text-gray-800">⏳ 资金解锁时间线明细</h3>
+            <div id="timeline-container" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
+                <!-- JS 会动态把时间轴卡片渲染在这里 -->
+                <div class="text-sm text-gray-400">努力加载中...</div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- 录入收入弹窗 -->
+    <div id="addIncomeModal" class="hidden fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center transition-opacity">
+        <div class="glass-card p-8 w-full max-w-md mx-4 bg-white/80">
+            <div class="flex justify-between items-center mb-6">
+                <h3 class="text-xl font-bold text-gray-800">+ 录入新收入</h3>
+                <button onclick="closeModal()" class="text-gray-400 hover:text-gray-600 text-2xl">&times;</button>
+            </div>
+            <form id="incomeForm" onsubmit="submitIncome(event)" class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">金额 (元)</label>
+                    <input type="number" id="form-amount" required class="w-full p-3 rounded-xl bg-white border border-gray-200 focus:ring-2 focus:ring-black focus:outline-none">
+                </div>
+                
+                <!-- 改为下拉选择 -->
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">收入分类</label>
+                    <select id="form-source" class="w-full p-3 rounded-xl bg-white border border-gray-200 focus:ring-2 focus:ring-black focus:outline-none appearance-none">
+                        <option value="考研/高三课程">邮箱</option>
+                        <option value="橘子皮笔记收益">精读</option>
+                        <option value="历史补录">🕰️ 历史补录</option>
+                        <option value="其他收入">✨ 其他收入</option>
+                    </select>
+                </div>
+                <!-- 拆分出一个可选的备注栏 -->
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">备注详情 (可选)</label>
+                    <input type="text" id="form-note" placeholder="例如：学员张三 / 某期外刊精读赞赏" class="w-full p-3 rounded-xl bg-white border border-gray-200 focus:ring-2 focus:ring-black focus:outline-none">
+                </div>
+
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">发生时间 (默认当前，可改历史)</label>
+                    <input type="datetime-local" id="form-date" class="w-full p-3 rounded-xl bg-white border border-gray-200 focus:ring-2 focus:ring-black focus:outline-none">
+                </div>
+                <button type="submit" class="w-full bg-black text-white font-medium py-3 rounded-xl hover:bg-gray-800 transition mt-4">
+                    确认录入
+                </button>
+            </form>
+        </div>
+    </div>
+
+
+    <!-- 录入支出弹窗 -->
+    <div id="addExpenseModal" class="hidden fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center transition-opacity">
+        <div class="glass-card p-8 w-full max-w-md mx-4 bg-white/80 border-t-4 border-t-rose-500">
+            <div class="flex justify-between items-center mb-6">
+                <h3 class="text-xl font-bold text-gray-800">- 录入新支出</h3>
+                <button onclick="document.getElementById('addExpenseModal').classList.add('hidden')" class="text-gray-400 hover:text-gray-600 text-2xl">&times;</button>
+            </div>
+            <form id="expenseForm" onsubmit="submitExpense(event)" class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">金额 (元)</label>
+                    <input type="number" id="exp-amount" required class="w-full p-3 rounded-xl bg-white border border-gray-200 focus:ring-2 focus:ring-rose-500 focus:outline-none">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">支出分类</label>
+                    <select id="exp-category" class="w-full p-3 rounded-xl bg-white border border-gray-200 focus:ring-2 focus:ring-rose-500 focus:outline-none appearance-none">
+                        <option value="服务器/域名">☁️ 服务器/域名</option>
+                        <option value="软件订阅">💻 软件订阅</option>
+                        <option value="外包/兼职">🧑‍💻 外包/兼职费用</option>
+                        <option value="日常餐饮">🍔 日常餐饮</option>
+                        <option value="其他">📝 其他</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">备注详情 (可选)</label>
+                    <input type="text" id="exp-note" class="w-full p-3 rounded-xl bg-white border border-gray-200 focus:ring-2 focus:ring-rose-500 focus:outline-none">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-gray-700 mb-1">发生时间</label>
+                    <input type="datetime-local" id="exp-date" class="w-full p-3 rounded-xl bg-white border border-gray-200 focus:ring-2 focus:ring-rose-500 focus:outline-none">
+                </div>
+                <button type="submit" class="w-full bg-rose-500 text-white font-medium py-3 rounded-xl hover:bg-rose-600 transition mt-4">
+                    确认记账
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>
